@@ -59,6 +59,10 @@ source .env.local.credentials
 eval "$(python3 ../misc/docker-module-updater/run.py --module-env)"
 ```
 
+`.env.local.credentials` holds only the Vault root token. Database and Keycloak defaults come from
+`docker/.env`, which Compose reads itself; a value overridden in `docker/.env.local` is not, so
+export it in the same shell.
+
 | Goal | Command |
 |---|---|
 | Restart a service in place (no config change) | `docker compose restart <svc>` |
@@ -101,7 +105,7 @@ descriptor-derived tags (`MOD_<NAME>_IMAGE`). Do not edit compose files. Retag a
 
 ```bash
 cd <bootstrap>/docker
-source .env.local.credentials                                  # real Vault token + DB creds
+source .env.local.credentials                                  # real Vault root token
 eval "$(python3 ../misc/docker-module-updater/run.py --module-env)"   # exports MOD_*_IMAGE/_VERSION
 docker tag mod-scheduler:myfix "$MOD_SCHEDULER_IMAGE"
 docker compose up -d mod-scheduler                             # recreates on the new image
