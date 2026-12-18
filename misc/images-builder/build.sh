@@ -16,8 +16,10 @@ BASE_URL="https://github.com/folio-org"
 # Last anonymously buildable folio-apisix revision: master's Dockerfile has
 # required the subscription-walled dhi.io/apisix base image since 289fea7
 # (2026-07-10), which fails anonymous base-image pulls with 401. Used only by
-# the arm64 gateway build below; drop the pin once upstream master builds
-# anonymously again.
+# the arm64 gateway build below, and only where it would build master (latest
+# or SNAPSHOT tags); a release tag builds its own source, which today also needs
+# dhi.io access (v3.17.0). Drop the pin once upstream master builds anonymously
+# again.
 FOLIO_APISIX_BUILD_REF="159ad2f55dc34d364bbbdc660b019b297f894c45"
 
 # Resolve repo-relative inputs to absolute paths before we cd into a throwaway
@@ -242,10 +244,10 @@ build_module_steps() (
 
     cd "$name"
 
-    # folio-apisix only: build from the pinned revision (see the constant at the
-    # top) instead of the derived branch tip. Any other module keeps the
-    # tag-derived ref.
-    if [[ "$name" == "folio-apisix" ]]; then
+    # folio-apisix only: replace the master tip (latest/SNAPSHOT tags) with the
+    # pinned revision (see the constant at the top). A release tag keeps its own
+    # source, so an image is never built from different code than its tag names.
+    if [[ "$name" == "folio-apisix" && "$branch_arg" == "--branch master" ]]; then
         if ! { git fetch --depth 1 --quiet origin "$FOLIO_APISIX_BUILD_REF" \
             && git checkout --quiet FETCH_HEAD; }; then
             printf 'pin' >&2

@@ -24,8 +24,9 @@ fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 stub_bin="$(mktemp -d)"
 git_log_kong="$(mktemp)"
 git_log_apisix="$(mktemp)"
+git_log_release="$(mktemp)"
 output_file="$(mktemp)"
-trap 'rm -rf "${stub_bin}"; rm -f "${git_log_kong}" "${git_log_apisix}" "${output_file}"' EXIT
+trap 'rm -rf "${stub_bin}"; rm -f "${git_log_kong}" "${git_log_apisix}" "${git_log_release}" "${output_file}"' EXIT
 
 # git stub: record every invocation (so we can assert what was cloned) and make
 # clones succeed by creating the target directory.
@@ -63,10 +64,11 @@ EOF
 chmod +x "${stub_bin}/git" "${stub_bin}/docker" "${stub_bin}/mvn"
 
 run_build() {
-  local git_log="$1" apigw_type="$2"
+  local git_log="$1" apigw_type="$2" apisix_image="${3:-}"
   set +e
   (
     cd "${PROJECT_ROOT}"
+    [[ -z "${apisix_image}" ]] || export FOLIO_APISIX_IMAGE="${apisix_image}"
     PATH="${stub_bin}:${PATH}" \
     GIT_INVOCATION_LOG="${git_log}" \
     REBUILD_BUILT_IMAGES=true \
@@ -102,4 +104,14 @@ if grep -q 'folio-kong' "${git_log_apisix}"; then
   fail 'apisix run touched the folio-kong build (must be scoped out)'
 fi
 
-printf 'ok  ARM queue builds only the selected gateway; apisix clones the pinned public revision\n'
+# A release tag builds its own source: the pin only replaces the master tip, so
+# an image is never labelled with a tag whose code it was not built from.
+run_build "${git_log_release}" apisix folioci/folio-apisix:3.17.0
+grep -q 'clone .*--branch v3.17.0 .*folio-apisix' "${git_log_release}" \
+  || { sed 's/^/git: /' "${git_log_release}" >&2; fail 'apisix release tag did not build its own tag'; }
+if grep -q 'fetch ' "${git_log_release}"; then
+  sed 's/^/git: /' "${git_log_release}" >&2
+  fail 'apisix release tag must not be replaced by the pinned revision'
+fi
+
+printf 'ok  ARM queue builds only the selected gateway; apisix pin replaces only the master tip\n'
