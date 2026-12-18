@@ -10,6 +10,9 @@ agent rules here so every tool behaves identically.
 - `docs/architecture.md` — runtime layers, descriptor flow, guards, invariants.
 - The operator surface is exactly `./start.sh` and `./stop.sh`. Everything in
   `misc/` and `docker/lib/` is internal machinery those two invoke.
+- `./start.sh` flags: `--actualize [--pre-release]`, `--native-sidecar`,
+  `--rebuild-native-sidecar`, `--apisix`, `--yes`, `--debug`. `./stop.sh`
+  prompts to remove containers and clear volumes; `--yes` accepts defaults.
 
 ## Prime directive: subtract
 
@@ -49,9 +52,11 @@ deletes the most code while preserving behavior.
 - Config precedence is a contract: shell env > `docker/.env.local.credentials`
   > `docker/.env.local` > `docker/.env`. Never commit secrets; make provenance
   (source, override point, consumer) clear when touching config flow.
-- Descriptor, `discovery.json`, Compose services, and the version-sync scripts
-  stay aligned. Adding a module is a descriptor + Compose change, not a
-  runtime option.
+- Descriptor, Compose services, and the version-sync scripts stay aligned.
+  `discovery.json` is regenerated from `descriptor.json` by
+  `misc/docker-module-updater/run.py` during `./start.sh`, so change the
+  descriptor, not `discovery.json`. Adding a module is a descriptor + Compose
+  change, not a runtime option.
 
 ## Terminal output
 
@@ -67,7 +72,8 @@ deletes the most code while preserving behavior.
 
 ## Proving changes
 
-- The offline net is `bash misc/tests/run.sh` (syntax + hermetic behavior
+- The offline net is `bash misc/tests/run.sh` (bash syntax, bash 3.2
+  portability guard, python compile checks and unit tests, shell functional
   tests). Run it after any change; extend it instead of building new harnesses.
 - Smallest real check for a touched file: `bash -n`, `python3 -m py_compile`,
   or `jq .` as applicable.
@@ -82,10 +88,15 @@ deletes the most code while preserving behavior.
 
 - Naming: `mod-*` modules, `sc-*` sidecars, `mgr-*` managers, `docker/`
   runtime, `misc/` tooling, `descriptors/app-platform-minimal/` metadata.
-- Shell: `#!/usr/bin/env bash`; `set -euo pipefail`; resolve paths via
+- `skills/local-eureka-env/` is the source of an installable agent skill that
+  operates this environment from other repositories. When a change affects a
+  command, port, file, or credential the skill names, update the skill in the
+  same change.
+- Shell: `#!/usr/bin/env bash` (POSIX `sh` in `misc/vault/scripts/`, which run
+  inside the Vault image); `set -euo pipefail`; resolve paths via
   `SCRIPT_DIR`/`PROJECT_ROOT`; quote expansions; capture HTTP status
   separately from the response body.
-- Python: stdlib-only unless clearly justified; 4-space indent; snake_case;
+- Python: stdlib-only unless clearly justified; 2-space indent; snake_case;
   `if __name__ == "__main__":` in runnable scripts.
 - YAML/JSON: 2-space indent; env stays inline in Compose; preserve descriptor
   module ordering.
