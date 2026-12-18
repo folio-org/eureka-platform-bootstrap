@@ -35,6 +35,8 @@ SERVICES=''
 ADMIN_STATUS=200
 OLD_DESCRIPTOR="${older}"
 OLD_DESCRIPTOR_STATUS=200
+ENTITLEMENT_STATUS=200
+ENTITLEMENT_BODY='{"flowId":"flow-1"}'
 
 obtain_system_access_token() { printf 'system-token'; }
 obtain_tenant_access_token() { printf 'tenant-token'; }
@@ -63,7 +65,9 @@ api_request() {
     */entitlements/diku/applications?*)
       API_RESPONSE_CODE="${ENABLED_STATUS}"
       API_RESPONSE_BODY="${ENABLED_BODY}" ;;
-    */entitlements?*) API_RESPONSE_BODY='{"flowId":"flow-1"}' ;;
+    */entitlements?*)
+      API_RESPONSE_CODE="${ENTITLEMENT_STATUS}"
+      API_RESPONSE_BODY="${ENTITLEMENT_BODY}" ;;
     */entitlement-flows/*) API_RESPONSE_BODY='{"status":"finished"}' ;;
     */capabilities?*) API_RESPONSE_BODY='{"totalRecords":1}' ;;
     */applications/*)
@@ -167,6 +171,26 @@ for gateway in kong apisix; do
     grep -q '^PUT .*/entitlements?' "${request_log}" && fail 'current entitlement must not upgrade'
   done
   DESCRIPTOR_STATUS=409
+
+  # HTTP 400 means "already enabled" only for a fresh POST. A rejected upgrade
+  # (PUT) must fail the run instead of passing as skipped.
+  ENTITLEMENT_STATUS=400
+  ENTITLEMENT_BODY='{"message":"upgrade rejected"}'
+  ENABLED_BODY="{\"applicationDescriptors\":[${older}]}"
+  SERVICES=mod-alpha-1.0.0
+  run_bootstrap_registration "${gateway}"
+  [[ ${RUN_STATUS} -ne 0 ]] || fail 'rejected upgrade (PUT 400) must fail the run'
+  grep -q '^PUT .*/entitlements?' "${request_log}" || fail 'rejected upgrade scenario must use PUT'
+  grep -q 'upgrade rejected' "${stderr_file}" || fail 'rejected upgrade response was lost'
+  grep -q 'enablement skipped' "${stderr_file}" && fail 'rejected upgrade must not be reported as skipped'
+  grep -q '/capabilities' "${request_log}" && fail 'rejected upgrade must not continue to capability polling'
+  ENABLED_BODY='[]'
+  SERVICES=''
+  run_bootstrap_registration "${gateway}"
+  expect_success 'rejected fresh entitlement (POST 400) must stay skipped'
+  grep -q 'enablement skipped' "${stderr_file}" || fail 'POST 400 skipped notice lost'
+  ENTITLEMENT_STATUS=200
+  ENTITLEMENT_BODY='{"flowId":"flow-1"}'
 
   # Compatible ID-only arrays: current id uses local discovery; old id requires
   # metadata only for a reachable, nonempty gateway store.

@@ -557,7 +557,8 @@ create_tenant_and_enable_application() {
     fi
 
     wait_for_capabilities
-  elif [[ "$API_RESPONSE_CODE" -eq 400 ]]; then
+  elif [[ "$API_RESPONSE_CODE" -eq 400 && -z "${same_name_entitlement_id}" ]]; then
+    # 400 on a fresh POST means "already enabled"; a rejected upgrade (PUT) is a failure.
     print_api_notice 'Application enablement skipped' "$API_RESPONSE_BODY"
   else
     ui_error "Failed to enable application (HTTP ${API_RESPONSE_CODE}):"
